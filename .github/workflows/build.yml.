@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'project*.zip'
+      - '*.zip'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
@@ -29,7 +29,7 @@ jobs:
 
       - name: Unpack newest project zip
         run: |
-          ZIP=$(ls -t project*.zip | head -n1)
+          ZIP=$(ls -t *.zip | head -n1)
           echo "Using $ZIP"
           rm -rf build_src && mkdir build_src
           unzip -q -o "$ZIP" -d build_src
