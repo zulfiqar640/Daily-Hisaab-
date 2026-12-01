@@ -1,0 +1,81 @@
+name: Build Daily Hisaab
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'project*.zip'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Unpack newest project zip
+        run: |
+          ZIP=$(ls -t project*.zip | head -n1)
+          echo "Using $ZIP"
+          rm -rf build_src && mkdir build_src
+          unzip -q -o "$ZIP" -d build_src
+          SETTINGS=$(find build_src -maxdepth 3 -name settings.gradle | head -n1)
+          ROOT=$(dirname "$SETTINGS")
+          echo "PROJECT_ROOT=$ROOT" >> "$GITHUB_ENV"
+          echo "Project root: $ROOT"
+
+      - name: Install Android SDK parts
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Add release signing key (optional)
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$PROJECT_ROOT/release.keystore"
+            echo "Release keystore added"
+          else
+            echo "No keystore secret: release build will use the debug key (testing only, not for Play Store)"
+          fi
+
+      - name: Build APK and AAB
+        working-directory: ${{ env.PROJECT_ROOT }}
+        run: gradle assembleDebug assembleRelease bundleRelease --no-daemon --stacktrace
+
+      - name: Collect outputs
+        run: |
+          mkdir -p dist
+          cp "$PROJECT_ROOT"/app/build/outputs/apk/debug/*.apk dist/DailyHisaab-debug.apk
+          cp "$PROJECT_ROOT"/app/build/outputs/apk/release/*.apk dist/DailyHisaab-release.apk
+          cp "$PROJECT_ROOT"/app/build/outputs/bundle/release/*.aab dist/DailyHisaab-release.aab
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DailyHisaab-builds
+          path: dist/*
+
+      - name: Publish to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Daily Hisaab build ${{ github.run_number }}
+          files: dist/*
