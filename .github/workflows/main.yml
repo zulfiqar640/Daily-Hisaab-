@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - '*.zip'
-      - '.github/workflows/build.yml'
+      - '.github/workflows/main.yml'
   workflow_dispatch:
 
 permissions:
@@ -38,11 +38,12 @@ jobs:
           echo "PROJECT_ROOT=$ROOT" >> "$GITHUB_ENV"
           echo "Project root: $ROOT"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android SDK parts
-        run: sdkmanager "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -n1)
+          echo "Using $SDKM"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
 
       - uses: gradle/actions/setup-gradle@v4
         with:
