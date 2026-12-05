@@ -29,7 +29,7 @@ jobs:
 
       - name: Unpack newest project zip
         run: |
-          ZIP=$(ls -t *.zip | head -n1)
+          ZIP=$(ls *.zip | sort -V | tail -n1)
           echo "Using $ZIP"
           rm -rf build_src && mkdir build_src
           unzip -q -o "$ZIP" -d build_src
